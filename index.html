@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ATLANT V3</title>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <meta name="theme-color" content="#14b8a6">
+  <link rel="icon" href="/favicon.ico">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <style>
+    :root{--teal:#14b8a6;--teal-deep:#115e59;--fg:#ecfeff;--ok:#22c55e;--no:#ef4444}
+    html,body{height:100%;margin:0;background:var(--teal);color:var(--fg);font-family:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif}
+    .wrap{max-width:880px;margin:30px auto;padding:16px}
+    .card{background:rgba(0,0,0,.15);border:1px solid var(--teal-deep);border-radius:14px;padding:16px 18px}
+    .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+    input,button{border-radius:10px;border:1px solid var(--teal-deep);padding:10px 12px;background:#0e7490;color:var(--fg)}
+    input{flex:1;min-width:220px}
+    .ok{background:var(--ok);border-color:#15803d}
+    .no{background:var(--no);border-color:#991b1b}
+    pre{white-space:pre-wrap;background:rgba(0,0,0,.15);padding:12px;border-radius:12px}
+    .muted{opacity:.9}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card">
+      <h1>ATLANT • отметки тренировок</h1>
+      <div class="muted">Код зрителя: <b>ATLANT</b> • Пароль админа: <b>ATLANT11</b></div>
+
+      <div id="gate" class="row" style="margin-top:12px">
+        <input id="code" placeholder="Код доступа (ATLANT / ATLANT11)">
+        <button id="enterBtn">Войти</button>
+      </div>
+
+      <div id="panel" style="display:none; margin-top:12px">
+        <div id="roleInfo" class="muted"></div>
+        <div class="row" style="margin-top:12px">
+          <input id="group" placeholder="Название группы / слот (напр., Вт 18:00)">
+          <button class="ok" id="okBtn">✔ Проведено</button>
+          <button class="no" id="noBtn">✘ Не было</button>
+        </div>
+
+        <div id="adminBox" style="display:none; margin-top:16px">
+          <button id="logBtn">Показать журнал действий</button>
+          <pre id="logView" style="display:none"></pre>
+        </div>
+      </div>
+    </div>
+  </div>
+
+<script>
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', ()=> {
+    navigator.serviceWorker.register('/service-worker.js').catch(()=>{});
+  });
+}
+const $ = id => document.getElementById(id);
+
+function getTrainer(){
+  let n = localStorage.getItem('atlant_trainer');
+  if(!n){
+    n = prompt('Ваше имя (тренер):') || 'Неизвестно';
+    localStorage.setItem('atlant_trainer', n);
+  }
+  return n;
+}
+
+$('enterBtn').onclick = async ()=>{
+  const code = $('code').value.trim();
+  if(!code) return alert('Введите код');
+  const r = await fetch('/check_code',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({code})});
+  if(!r.ok){ alert('Неверный код'); return; }
+  const data = await r.json();
+  $('gate').style.display='none';
+  $('panel').style.display='block';
+  $('roleInfo').textContent = data.role==='admin' ? 'Режим: администратор' : 'Режим: просмотр';
+  $('adminBox').style.display = data.role==='admin' ? 'block' : 'none';
+};
+
+async function sendMark(status){
+  const group = $('group').value.trim();
+  if(!group) return alert('Введите название группы/слота');
+  const trainer = getTrainer();
+  const res = await fetch('/log',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({trainer,group,status})});
+  if(res.ok) alert('Сохранено'); else alert('Ошибка');
+}
+$('okBtn').onclick = ()=> sendMark('ok');
+$('noBtn').onclick = ()=> sendMark('no');
+
+$('logBtn').onclick = async ()=>{
+  const r = await fetch('/get_log');
+  const arr = await r.json();
+  $('logView').style.display='block';
+  $('logView').textContent = arr.map(x=>`[${x.time}] ${x.trainer} — ${x.group} — ${x.status==='ok'?'✔ проведено':'✘ не было'}`).join('\n');
+};
+</script>
+</body>
+</html>
